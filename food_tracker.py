@@ -22,7 +22,7 @@ class Nutrient(BaseModel):
     name: str
     amount: float
     unit: str
-    
+
 class NutritionData(BaseModel):
     calories: float = 0
     protein: float = 0
@@ -43,7 +43,7 @@ class ProductInfo(BaseModel):
     image_url: Optional[str] = None
     nova_group: Optional[int] = None
     nutriscore: Optional[str] = None
-    
+
 class UserRestriction(BaseModel):
     type: str  # "allergen", "diet", "ingredient", "medical", "preference"
     value: str
@@ -81,7 +81,7 @@ def load_user(user_id: str) -> Optional[User]:
     user_path = DATA_DIR / "users" / f"{user_id}.json"
     if not user_path.exists():
         return None
-    
+
     try:
         with open(user_path, "r") as f:
             user_data = json.load(f)
@@ -95,7 +95,7 @@ def load_all_users() -> Dict[str, User]:
     ensure_data_directory()
     users_dict = {}
     user_files = (DATA_DIR / "users").glob("*.json")
-    
+
     for user_file in user_files:
         try:
             with open(user_file, "r") as f:
@@ -105,7 +105,7 @@ def load_all_users() -> Dict[str, User]:
                 users_dict[user_id] = User(**user_data)
         except Exception as e:
             print(f"Error loading user file {user_file}: {e}")
-    
+
     return users_dict
 
 def log_food_entry(user_id: str, product_data: Dict[str, Any], quantity: float, meal_type: str) -> bool:
@@ -113,14 +113,14 @@ def log_food_entry(user_id: str, product_data: Dict[str, Any], quantity: float, 
     ensure_data_directory()
     today = datetime.now().strftime("%Y-%m-%d")
     log_file = DATA_DIR / "logs" / f"{user_id}_{today}.json"
-    
+
     entry = {
         "timestamp": datetime.now().isoformat(),
         "product": product_data,
         "quantity": quantity,
         "meal_type": meal_type
     }
-    
+
     entries = []
     if log_file.exists():
         try:
@@ -129,9 +129,9 @@ def log_food_entry(user_id: str, product_data: Dict[str, Any], quantity: float, 
         except json.JSONDecodeError:
             # If file is corrupted, start with empty list
             entries = []
-    
+
     entries.append(entry)
-    
+
     try:
         with open(log_file, "w") as f:
             json.dump(entries, f, indent=2)
@@ -143,15 +143,15 @@ def log_food_entry(user_id: str, product_data: Dict[str, Any], quantity: float, 
 def get_food_log(user_id: str, date: Optional[str] = None) -> List[Dict[str, Any]]:
     """Get a user's food log for a specific date."""
     ensure_data_directory()
-    
+
     if date is None:
         date = datetime.now().strftime("%Y-%m-%d")
-    
+
     log_file = DATA_DIR / "logs" / f"{user_id}_{date}.json"
-    
+
     if not log_file.exists():
         return []
-    
+
     try:
         with open(log_file, "r") as f:
             return json.load(f)
@@ -167,9 +167,9 @@ async def make_off_request(path: str, params: Dict[str, Any] = None) -> Dict[str
         "User-Agent": USER_AGENT,
         "Accept": "application/json"
     }
-    
+
     url = f"{OFF_API_BASE}{path}"
-    
+
     async with httpx.AsyncClient() as client:
         try:
             response = await client.get(url, headers=headers, params=params, timeout=30.0)
@@ -181,7 +181,7 @@ async def make_off_request(path: str, params: Dict[str, Any] = None) -> Dict[str
 def extract_nutrition_data(product_data: Dict[str, Any]) -> NutritionData:
     """Extract structured nutrition data from product data."""
     nutriments = product_data.get("nutriments", {})
-    
+
     return NutritionData(
         calories=nutriments.get("energy-kcal_100g", 0),
         protein=nutriments.get("proteins_100g", 0),
@@ -195,7 +195,7 @@ def extract_nutrition_data(product_data: Dict[str, Any]) -> NutritionData:
 def format_product_info(product_data: Dict[str, Any]) -> ProductInfo:
     """Format product data into a structured ProductInfo object."""
     nutrition = extract_nutrition_data(product_data)
-    
+
     return ProductInfo(
         id=product_data.get("code", ""),
         name=product_data.get("product_name", "Unknown Product"),
@@ -212,12 +212,12 @@ def check_compatibility(product: ProductInfo, restrictions: List[UserRestriction
     """Check if a product is compatible with user restrictions."""
     incompatibilities = []
     warnings = []
-    
+
     for restriction in restrictions:
         # Check allergens
         if restriction.type == "allergen":
             allergen = restriction.value.lower()
-            
+
             # Check ingredients text
             if product.ingredients_text and allergen in product.ingredients_text.lower():
                 severity = "High" if restriction.severity == "fatal" else "Medium"
@@ -226,7 +226,7 @@ def check_compatibility(product: ProductInfo, restrictions: List[UserRestriction
                     "severity": severity,
                     "reason": f"Contains {restriction.value}"
                 })
-        
+
         # Check diet restrictions (simplified)
         if restriction.type == "diet" and restriction.value == "vegetarian":
             meat_ingredients = ["beef", "chicken", "pork", "meat", "fish"]
@@ -238,7 +238,7 @@ def check_compatibility(product: ProductInfo, restrictions: List[UserRestriction
                             "severity": "Medium",
                             "reason": f"Contains non-vegetarian ingredient: {ingredient}"
                         })
-    
+
     return {
         "compatible": len(incompatibilities) == 0,
         "incompatibilities": incompatibilities,
@@ -255,13 +255,13 @@ def get_user(user_id: str) -> Optional[User]:
     # Check in-memory cache first
     if user_id in users:
         return users[user_id]
-    
+
     # Try to load from file
     user = load_user(user_id)
     if user:
         # Update cache
         users[user_id] = user
-    
+
     return user
 
 def create_or_update_user(user: User) -> User:
@@ -276,21 +276,21 @@ def create_or_update_user(user: User) -> User:
 async def get_product_by_barcode(barcode: str) -> Dict[str, Any]:
     """
     Get detailed information about a food product by barcode.
-    
+
     Args:
         barcode: The product barcode (EAN, UPC, etc.)
     """
     response = await make_off_request(f"/product/{barcode}")
-    
+
     if "error" in response:
         return {"found": False, "error": response["error"]}
-    
+
     if response.get("status") != 1:
         return {"found": False, "error": "Product not found"}
-    
+
     product_data = response.get("product", {})
     product_info = format_product_info(product_data)
-    
+
     return {
         "found": True,
         "product": product_info.dict()
@@ -300,7 +300,7 @@ async def get_product_by_barcode(barcode: str) -> Dict[str, Any]:
 async def search_products(query: str, page: int = 1, page_size: int = 10) -> Dict[str, Any]:
     """
     Search for food products by name or description.
-    
+
     Args:
         query: The search query
         page: Page number for pagination (default: 1)
@@ -311,17 +311,17 @@ async def search_products(query: str, page: int = 1, page_size: int = 10) -> Dic
         "page": page,
         "page_size": page_size
     }
-    
+
     response = await make_off_request("/search", params)
-    
+
     if "error" in response:
         return {"success": False, "error": response["error"]}
-    
+
     products = []
     for p in response.get("products", []):
         product_info = format_product_info(p)
         products.append(product_info.dict())
-    
+
     return {
         "success": True,
         "count": response.get("count", 0),
@@ -340,7 +340,7 @@ async def manage_user_restrictions(
 ) -> Dict[str, Any]:
     """
     Manage a user's dietary restrictions.
-    
+
     Args:
         user_id: The user's unique identifier
         action: The action to perform (get, add, remove, update)
@@ -354,37 +354,37 @@ async def manage_user_restrictions(
     if not user:
         user = User(id=user_id)
         create_or_update_user(user)
-    
+
     if action == "get":
         return {"restrictions": [r.dict() for r in user.restrictions]}
-    
+
     elif action == "add":
         if not restriction_type or not restriction_value:
             return {"success": False, "error": "restriction_type and restriction_value required for add action"}
-        
+
         new_restriction = UserRestriction(
             type=restriction_type,
             value=restriction_value,
             severity=severity or "avoid",
             notes=notes
         )
-        
+
         # Check if already exists
         for i, r in enumerate(user.restrictions):
             if r.type == restriction_type and r.value == restriction_value:
                 user.restrictions[i] = new_restriction
                 create_or_update_user(user)
                 return {"success": True, "message": "Restriction updated", "restrictions": [r.dict() for r in user.restrictions]}
-        
+
         # Add new restriction
         user.restrictions.append(new_restriction)
         create_or_update_user(user)
         return {"success": True, "message": "Restriction added", "restrictions": [r.dict() for r in user.restrictions]}
-    
+
     elif action == "remove":
         if not restriction_type or not restriction_value:
             return {"success": False, "error": "restriction_type and restriction_value required for remove action"}
-        
+
         # Find and remove restriction
         new_restrictions = []
         found = False
@@ -393,14 +393,14 @@ async def manage_user_restrictions(
                 found = True
             else:
                 new_restrictions.append(r)
-        
+
         if not found:
             return {"success": False, "error": "Restriction not found"}
-        
+
         user.restrictions = new_restrictions
         create_or_update_user(user)
         return {"success": True, "message": "Restriction removed", "restrictions": [r.dict() for r in user.restrictions]}
-    
+
     return {"success": False, "error": f"Unknown action: {action}"}
 
 @mcp.tool()
@@ -410,7 +410,7 @@ async def check_product_compatibility(
 ) -> Dict[str, Any]:
     """
     Check if a product is compatible with a user's dietary restrictions.
-    
+
     Args:
         user_id: The user's unique identifier
         barcode: The product barcode to check
@@ -419,17 +419,17 @@ async def check_product_compatibility(
     user = get_user(user_id)
     if not user:
         return {"success": False, "error": "User not found"}
-    
+
     # Get product
     product_response = await get_product_by_barcode(barcode)
     if not product_response.get("found", False):
         return {"success": False, "error": "Product not found"}
-    
+
     product_info = ProductInfo(**product_response["product"])
-    
+
     # Check compatibility
     compatibility = check_compatibility(product_info, user.restrictions)
-    
+
     return {
         "success": True,
         "product_name": product_info.name,
@@ -440,7 +440,7 @@ async def check_product_compatibility(
 async def analyze_nutrition(barcode: str) -> Dict[str, Any]:
     """
     Analyze the nutritional content of a food product.
-    
+
     Args:
         barcode: The product barcode
     """
@@ -448,18 +448,18 @@ async def analyze_nutrition(barcode: str) -> Dict[str, Any]:
     product_response = await get_product_by_barcode(barcode)
     if not product_response.get("found", False):
         return {"success": False, "error": "Product not found"}
-    
+
     product_info = ProductInfo(**product_response["product"])
     nutrition = product_info.nutrition
-    
+
     # Calculate basic macronutrient percentages
     total_calories = 0
     calories_from_protein = nutrition.protein * 4
     calories_from_carbs = nutrition.carbs * 4
     calories_from_fat = nutrition.fat * 9
-    
+
     total_calories = calories_from_protein + calories_from_carbs + calories_from_fat
-    
+
     # Avoid division by zero
     if total_calories > 0:
         protein_percent = (calories_from_protein / total_calories) * 100
@@ -467,26 +467,26 @@ async def analyze_nutrition(barcode: str) -> Dict[str, Any]:
         fat_percent = (calories_from_fat / total_calories) * 100
     else:
         protein_percent = carbs_percent = fat_percent = 0
-    
+
     # Nutritional assessment (simplified)
     assessment = []
-    
+
     # Protein assessment
     if protein_percent < 10:
         assessment.append("Low in protein")
     elif protein_percent > 30:
         assessment.append("High in protein")
-    
+
     # Sugar assessment
     if nutrition.sugar > 10:
         assessment.append("High in sugar")
-    
+
     # Fiber assessment
     if nutrition.fiber < 3:
         assessment.append("Low in fiber")
     elif nutrition.fiber > 6:
         assessment.append("High in fiber")
-    
+
     return {
         "success": True,
         "product_name": product_info.name,
@@ -510,7 +510,7 @@ async def log_food_consumption(
 ) -> Dict[str, Any]:
     """
     Log food consumption for a user.
-    
+
     Args:
         user_id: The user's unique identifier
         barcode: The product barcode
@@ -521,21 +521,21 @@ async def log_food_consumption(
     product_response = await get_product_by_barcode(barcode)
     if not product_response.get("found", False):
         return {"success": False, "error": "Product not found"}
-    
+
     product_info = ProductInfo(**product_response["product"])
-    
+
     # Get user
     user = get_user(user_id)
     if not user:
         user = User(id=user_id)
         create_or_update_user(user)
-    
+
     # Check compatibility
     compatibility = check_compatibility(product_info, user.restrictions)
-    
+
     # Calculate nutrition based on quantity
     nutrition = product_info.nutrition
-    
+
     # Prepare simplified product data for logging
     product_data = {
         "name": product_info.name,
@@ -548,10 +548,10 @@ async def log_food_consumption(
             "fat": nutrition.fat * quantity
         }
     }
-    
+
     # Log the food consumption
     log_success = log_food_entry(user_id, product_data, quantity, meal_type)
-    
+
     return {
         "success": True,
         "message": f"Logged {quantity} serving(s) of {product_info.name} as {meal_type}",
@@ -576,7 +576,7 @@ async def get_user_food_log(
 ) -> Dict[str, Any]:
     """
     Get a user's food log for a specific date.
-    
+
     Args:
         user_id: The user's unique identifier
         date: Date in YYYY-MM-DD format (defaults to today)
@@ -585,10 +585,10 @@ async def get_user_food_log(
     user = get_user(user_id)
     if not user:
         return {"success": False, "error": "User not found"}
-    
+
     # Get food log
     log_entries = get_food_log(user_id, date)
-    
+
     # Calculate nutrition totals
     total_nutrition = {
         "calories": 0,
@@ -596,7 +596,7 @@ async def get_user_food_log(
         "carbs": 0,
         "fat": 0
     }
-    
+
     for entry in log_entries:
         if "nutrition" in entry.get("product", {}):
             nutrition = entry["product"]["nutrition"]
@@ -604,7 +604,7 @@ async def get_user_food_log(
             total_nutrition["protein"] += nutrition.get("protein", 0)
             total_nutrition["carbs"] += nutrition.get("carbs", 0)
             total_nutrition["fat"] += nutrition.get("fat", 0)
-    
+
     return {
         "success": True,
         "date": date or datetime.now().strftime("%Y-%m-%d"),
@@ -616,7 +616,8 @@ async def get_user_food_log(
 ensure_data_directory()
 
 # Initialize and run the server
-if __name__ == "__main__":
+def main():
+    """Main entry point for the MCP server."""
     # Make sure data directories exist
     ensure_data_directory()
     # Load any existing users
@@ -624,3 +625,6 @@ if __name__ == "__main__":
     print(f"Loaded {len(users)} users from storage")
     # Run the server
     mcp.run(transport='stdio')
+
+if __name__ == "__main__":
+    main()
